@@ -6,4 +6,6 @@ This is the [ThinkingData](https://www.thinkingdata.cn)™ SDK for JavaScript. D
 - [English](https://docs.thinkingdata.cn/ta-manual/latest/installation/installation_menu/client_sdk/javascript_sdk_installation/javascript_sdk_installation.html)
 - [中文](https://docs.thinkingdata.cn/ta-manual/latest/installation/installation_menu/client_sdk/javascript_sdk_installation/javascript_sdk_installation.html)
 
+[SDK changelog](CHANGELOG.md)
+
 ---

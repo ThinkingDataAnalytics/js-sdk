@@ -619,15 +619,18 @@ TDAnalytics.prototype._sendRequest = function (eventData, callback, tryBeacon) {
     // }
     var time = _.check.isUndefined(eventData.time) || !_.check.isDate(eventData.time) ? _.getCurrentDate() : eventData.time;
     this['persistence'].reload();
+    var identity = eventData.identity;
+    // An anonymous source event has no account ID in its identity snapshot.
+    var accountId = identity ? identity.accountId : this['persistence'].getAccountId();
     var data = {
         data: [{
             '#type': eventData.type,
             '#time': _.formatDate(_.formatTimeZone(time, this._getConfig('zoneOffset'))),
-            '#distinct_id': this['persistence'].getDistinctId()
+            '#distinct_id': identity ? identity.distinctId : this['persistence'].getDistinctId()
         }]
     };
-    if (this['persistence'].getAccountId()) {
-        data.data[0]['#account_id'] = this['persistence'].getAccountId();
+    if (accountId) {
+        data.data[0]['#account_id'] = accountId;
     }
 
     if (eventData.type === 'track' || eventData.type === 'track_update' || eventData.type === 'track_overwrite') {
@@ -720,6 +723,8 @@ TDAnalytics.prototype._sendRequest = function (eventData, callback, tryBeacon) {
     Log.i('[ThinkingData] Info: Post data : ');
     Log.i(data);
 
+    var useAjax = this._getConfig('send_method') === 'ajax';
+    var useBeacon = tryBeacon && typeof navigator !== 'undefined' && navigator.sendBeacon;
     var urlData;
     if (this._isDebug() || _.isDebug(eventData.debugMode)) {
         urlData = '&data=' + _.encodeURIComponent(JSON.stringify(data.data[0])) + '&source=client&deviceId=' + this.getDeviceId()
@@ -728,13 +733,17 @@ TDAnalytics.prototype._sendRequest = function (eventData, callback, tryBeacon) {
             urlData = urlData + '&dryRun=1';
         }
     } else {
+        // Keep image URLs unique, including when Beacon falls back to Image.
+        if (!tryBeacon || (!useBeacon && !useAjax)) {
+            data.data[0]['#uuid'] = _.UUIDv4();
+        }
         data = JSON.stringify(data);
         var base64Data = _.base64Encode(data);
         var crc = 'crc=' + _.hashCode(base64Data);
         urlData = '&data=' + _.encodeURIComponent(base64Data) + '&ext=' + _.encodeURIComponent(crc) + '&version=' + Config.LIB_VERSION;
     }
 
-    if (tryBeacon && (typeof navigator !== undefined) && navigator.sendBeacon) {
+    if (useBeacon) {
         var formData = new FormData();
         if (this._isDebug()) {
             formData.append('data', JSON.stringify(data.data[0]));
@@ -756,7 +765,7 @@ TDAnalytics.prototype._sendRequest = function (eventData, callback, tryBeacon) {
     if (_.isDebug(eventData.debugMode)) {
         sUrl = this._getConfig('originalUrl') + '/data_debug';
     }
-    if (this._getConfig('send_method') === 'ajax') {
+    if (useAjax) {
         new AjaxTask(urlData, sUrl, this._getConfig('tryCount'), callback, null, this._isDebug(), this._getConfig('dataSendTimeout')).run();
     } else {
         this._sendRequestWithImage(sUrl, urlData, callback);
@@ -1068,7 +1077,8 @@ TDAnalytics.prototype.trackInternal = function (options) {
         type: 'track',
         event: options.eventName,
         properties: options.properties,
-        debugMode: options.debugMode
+        debugMode: options.debugMode,
+        identity: options.identity
     });
 };
 
